@@ -16,9 +16,9 @@ SPAWN_RATE=5
 DURATION="45s"
 TARGET_POD_REGEX="teastore-webui.*"
 
-# Route base/warmup to teastore (30080); head or commit SHAs to teastore-head (30081)
+# Route base/warmup-base to teastore (30080); head/warmup-head/commit SHAs to teastore-head (30081)
 case "$LABEL" in
-  base|baseline|warmup)
+  base|baseline|warmup|warmup-base)
     NS="teastore"
     NODEPORT="30080"
     ;;
@@ -52,8 +52,8 @@ calc_delta() {
 }
 
 # --- Warm-up Run (Unmeasured) ---
-if [[ "$LABEL" == "warmup" ]]; then
-  echo "WARMUP ns=${NS} port=${NODEPORT}"
+if [[ "$LABEL" == warmup* ]]; then
+  echo "WARMUP label=${LABEL} ns=${NS} port=${NODEPORT}"
   "$LOCUST_BIN" -f "$LOCUST_FILE" --headless \
     -u "$USERS" -r "$SPAWN_RATE" -t "$DURATION" \
     --only-summary --host "$TARGET_HOST"
