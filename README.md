@@ -142,11 +142,25 @@ Four deterministic variants of `A @ B` (`np.random.seed(42)`, default `size=4096
 
 ---
 
-## 7. Recommended Handover Action Plan
+## Appendix
 
-1. **Finish the TeaStore `cache-reg` dataset:** Clear `/var/log/ert_results.csv`, trigger a 15-pair sweep (`label=cache-reg`, `warmup_rounds=2`, `repetitions=15`), and archive to `/var/log/ert_cache_reg.csv`.
-2. **Run Statistical & Bootstrap Power Analysis:** Write a Python script to process `ert_aa_control.csv` and `ert_cache_reg.csv`:
-   * Calculate mean, standard deviation, and Coefficient of Variation ($CV$) per granularity.
-   * Run bootstrap resampling across $n = 2 \dots 15$ using Student's t-test ($p < 0.05$) + Cohen's $d \ge 0.8$ to compute A/A FPR and `cache-reg` Detection Power vs. $n$.
-   * Convert the minimum reliable $n$ into CI/CD wall-clock duration (~62s per run) to directly answer the research question.
-3. **Sweep the Matrix Benchmark (`low` / `med` / `high`):** Deploy `matrix-benchmark` in Kubernetes, trigger modes `1` vs. `2`, `1` vs. `3`, and `1` vs. `4` in interleaved pairs while logging Kepler + RAPL Joules, and plot how minimum $n$ shrinks as regression size grows from 5–10% to 30–50%.
+The python script `ert_bootstrap_analysis.py` is used ffor the statically purpose. It can help to produce the sample count (N), the mean, ... so it is quite convenient.
+
+How to run:
+
+```bash
+pip install numpy pandas scipy matplotlib
+
+python3 ert_bootstrap_analysis.py \
+  --aa /var/log/ert_aa_control.csv \
+  --reg /var/log/ert_cache_reg.csv \
+  --out-csv ert_power_summary.csv \
+  --out-plot ert_power_vs_n.png
+```
+
+**Useful Optional Flags**
+
+  *  `--iterations 10000` — increase bootstrap resamples (vectorized in NumPy, runs in under a second).
+  *  `--power-target 0.90` — raise the required detection power threshold from 80% to 90%.
+  *  `--warmup-rounds 1` — adjust warm-up overhead if your CI gate uses 1 round instead of 2.
+  *  `--sec-per-run 62` — override the per-run wall-clock time if your measured average differs.
