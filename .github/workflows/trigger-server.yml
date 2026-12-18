@@ -12,12 +12,12 @@ on:
         default: "head"
         type: string
       warmup_rounds:
-        description: "Number of unmeasured alternating warm-up rounds (base + head)"
+        description: "Unmeasured warm-up runs per side (all base, then all candidate)"
         required: true
         default: "2"
         type: string
       repetitions:
-        description: "Number of measured interleaved pairs (base + candidate)"
+        description: "Measured runs per side (all base, then all candidate)"
         required: true
         default: "15"
         type: string
@@ -30,7 +30,7 @@ jobs:
   notify-server:
     runs-on: ubuntu-latest
     steps:
-      - name: Run Interleaved Energy Benchmark
+      - name: Run Blocked Energy Benchmark
         env:
           WEBHOOK_TOKEN: ${{ secrets.WEBHOOK_TOKEN }}
           LABEL: ${{ inputs.label }}
@@ -42,37 +42,37 @@ jobs:
           LABEL="${LABEL:-${GITHUB_SHA::7}}"
           WEBHOOK_URL="http://116.202.196.119:9000/hooks/trigger-tests"
 
-          # Phase A: Alternating warm-up (unmeasured)
+          run_mode() {
+            local mode="$1"
+            local t_start t_end
+            t_start=$(date +%s)
+            echo "=== Mode ${mode} | t_start=${t_start} ==="
+            curl -fsS --max-time 180 -X POST \
+              -H "X-Webhook-Token: ${WEBHOOK_TOKEN}" \
+              "${WEBHOOK_URL}?mode=${mode}"
+            t_end=$(date +%s)
+            echo "=== Mode ${mode} | t_end=${t_end} | duration=$((t_end - t_start))s ==="
+            sleep 10
+          }
+
+          # Phase A: warm-up, all base then all candidate
           if [ "$WARMUP_ROUNDS" -gt 0 ]; then
             for w in $(seq 1 "$WARMUP_ROUNDS"); do
-              echo "=== Warm-up ${w}/${WARMUP_ROUNDS} | warmup-base ==="
-              curl -fsS --max-time 180 -X POST \
-                -H "X-Webhook-Token: ${WEBHOOK_TOKEN}" \
-                "${WEBHOOK_URL}?mode=warmup-base" > /dev/null
-              sleep 10
-
-              echo "=== Warm-up ${w}/${WARMUP_ROUNDS} | warmup-head ==="
-              curl -fsS --max-time 180 -X POST \
-                -H "X-Webhook-Token: ${WEBHOOK_TOKEN}" \
-                "${WEBHOOK_URL}?mode=warmup-head" > /dev/null
-              sleep 10
+              echo "=== Warm-up base ${w}/${WARMUP_ROUNDS} ==="
+              run_mode warmup-base
+            done
+            for w in $(seq 1 "$WARMUP_ROUNDS"); do
+              echo "=== Warm-up candidate ${w}/${WARMUP_ROUNDS} ==="
+              run_mode warmup-head
             done
           fi
 
-          # Phase B: Interleaved measured pairs (base -> candidate)
+          # Phase B: all measured base runs, then all measured candidate runs
           for rep in $(seq 1 "$REPS"); do
-            for m in "base" "$LABEL"; do
-              t_start=$(date +%s)
-              echo "=== Pair ${rep}/${REPS} | Mode ${m} | t_start=${t_start} ==="
-
-              curl -fsS --max-time 180 -X POST \
-                -H "X-Webhook-Token: ${WEBHOOK_TOKEN}" \
-                "${WEBHOOK_URL}?mode=${m}"
-
-              t_end=$(date +%s)
-              echo "=== Pair ${rep}/${REPS} | Mode ${m} | t_end=${t_end} | duration=$((t_end - t_start))s ==="
-
-              # Cooldown + Kepler 5s scrape buffer
-              sleep 10
-            done
+            echo "=== Base ${rep}/${REPS} ==="
+            run_mode base
+          done
+          for rep in $(seq 1 "$REPS"); do
+            echo "=== Candidate ${rep}/${REPS} | ${LABEL} ==="
+            run_mode "$LABEL"
           done
